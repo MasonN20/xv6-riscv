@@ -89,6 +89,11 @@ struct proc {
   int xstate;           // Exit status to be returned to parent's wait
   int pid;              // Process ID
 
+  //Step 1 (proj 4: completed)
+  int queue;            // Current queue number (0-3)
+  int iterations;       // Remaining iterations at this queue level
+  int idlecount;        // Iterations since the process was last run
+
   // wait_lock must be held when using this:
   struct proc *parent; // Parent process
 

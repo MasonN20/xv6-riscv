@@ -125,6 +125,11 @@ found:
   p->pid = allocpid();
   p->state = USED;
 
+  //Step 2: Initialize 3 fields (proj 4: Completed)
+  p->queue = 3;
+  p->iterations = 8;
+  p->idlecount = 0;
+
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
     freeproc(p);
@@ -418,6 +423,21 @@ kwait(uint64 addr)
   }
 }
 
+// Return the allowed number of iterations for each queue.
+int
+queue_iter(int queue)
+{
+	if(queue == 3){
+		return 8;
+	}else if(queue == 2){
+		return 16;
+	}else if(queue == 1){
+		return 24;
+	}else{
+		return 500;
+	}
+}
+
 // Per-CPU process scheduler.
 // Each CPU calls scheduler() after setting itself up.
 // Scheduler never returns.  It loops, doing:
@@ -428,49 +448,79 @@ kwait(uint64 addr)
 void
 scheduler(void)
 {
-  struct proc *p;
-  struct cpu *c = mycpu();
+	struct proc *p;
+	struct cpu *c = mycpu();
 
-  c->proc = 0;
-  for (;;) {
-    // The most recent process to run may have had interrupts
-    // turned off; enable them to avoid a deadlock if all
-    // processes are waiting. Then turn them back off
-    // to avoid a possible race between an interrupt
-    // and wfi.
-    intr_on();
-    intr_off();
+	c->proc = 0;
+	for(;;){
+		intr_on();
+		intr_off();
 
-    int found = 0;
-    for (p = proc; p < &proc[NPROC]; p++) {
-      acquire(&p->lock);
-      if (p->state == RUNNABLE) {
-        // Switch to chosen process.  It is the process's job
-        // to release its lock and then reacquire it
-        // before jumping back to us.
-        p->state = RUNNING;
+    		int highest_queue = -1;
 
-	//Part 1: Understanding Scheduler (Completed)
-	printk("process [%s:%d] is running\n", p->name, p->pid);
+    		//Find the highest queue.
+		for(p = proc; p < &proc[NPROC]; p++){
+			acquire(&p->lock);
+			if(p->state != UNUSED && p->state != ZOMBIE){
+				
+				//Demote a process that has used all iterations
+				if(p->iterations == 0){
+					if(p->queue > 0){
+						p->queue--;
+					}
 
-        c->proc = p;
-        swtch(&c->context, &p->context);
+					p->iterations = queue_iter(p->queue);
+					p->idlecount = 0;
+				}
+				//Boost a process that has been idle too long
+				else if(p->idlecount > queue_iter(p->queue)){
+					if(p->queue < 3){
+						p->queue++;
+					}
 
-        // Don't re-enable interrupts on release.
-        mycpu()->intena = 0;
+					p->iterations = queue_iter(p->queue);
+					p->idlecount = 0;
+				}
 
-        // Process is done running for now.
-        // It should have changed its p->state before coming back.
-        c->proc = 0;
-        found = 1;
-      }
-      release(&p->lock);
-    }
-    if (found == 0) {
-      // nothing to run; stop running on this core until an interrupt.
-      asm volatile("wfi");
-    }
-  }
+				//Find the highest queue number
+				if(p->state == RUNNABLE && p->iterations > 0 && p->queue > highest_queue){
+					highest_queue = p->queue;
+				}
+			}
+			release(&p->lock);
+		}
+		int found = 0;
+
+		//Run processes in the higheset queue
+		for(p = proc; p < &proc[NPROC]; p++){
+			acquire(&p->lock);
+
+			if(p->state == RUNNABLE && p->queue == highest_queue && p->iterations > 0){
+				//Reset idle count and use on iteration
+				p->idlecount = 0;
+				p->iterations--;
+
+				p->state = RUNNING;
+
+				//Part 1: Print process scheduling info
+				printk("process [%s:%d] queue=%d idle=%dms iterations=%dms is running\n", p->name, p->pid, p->queue, p->idlecount * 10, p->iterations * 10);
+
+				c->proc = p;
+				swtch(&c->context, &p->context);
+
+				mycpu()->intena = 0;
+				c->proc = 0;
+				found = 1;
+			}else if(p->state != UNUSED && p->state != ZOMBIE){
+				p->idlecount++;
+			}
+			release(&p->lock);
+		} 
+
+		if(found == 0){
+			asm volatile("wfi");
+		}
+	}
 }
 
 // Switch to scheduler.  Must hold only p->lock
@@ -706,6 +756,7 @@ procdump(void)
   }
 }
 
+/* PROJECT 3: crsp() SYSTEM CALL
 //Print the currently running and sleeping processes (Part 2)
 void
 crsp(void){
@@ -732,3 +783,4 @@ crsp(void){
 		release(&p->lock);
 	}
 }
+*/

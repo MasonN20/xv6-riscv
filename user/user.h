@@ -25,7 +25,6 @@ char *sys_sbrk(int, int);
 int pause(int);
 int uptime(void);
 int sync(void);
-int crsp(void); //Part 2
 
 // ulib.c
 int stat(const char *, struct stat *);

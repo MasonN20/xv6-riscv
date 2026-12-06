@@ -112,9 +112,3 @@ sys_uptime(void)
 }
 
 //Part 2
-uint64
-sys_crsp(void)
-{
-	crsp();
-	return 0;
-}
